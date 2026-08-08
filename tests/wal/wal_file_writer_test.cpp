@@ -5,7 +5,10 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
+#include <iterator>
 #include <string>
+#include <string_view>
 
 namespace {
 
@@ -42,7 +45,7 @@ namespace {
         removeIfExists(path);
 
         const AsterKV::Wal::WalRecord record =
-            AsterKV::Wal::makeSetRecord(1, "username", "jackson");
+            AsterKV::Wal::makeSetRecord(1, "username", "alex");
 
         AsterKV::Wal::WalFileWriter writer{path.string()};
 
@@ -53,7 +56,7 @@ namespace {
 
         return status.isOk() &&
                content ==
-                   "AKVWAL1 1 set 757365726e616d65 6a61636b736f6e\n";
+                   "AKVWAL2 1 set 757365726e616d65 616c6578 8578e7b1\n";
     }
 
     [[nodiscard]] bool testAppendsMultipleRecordsInOrder() {
@@ -64,7 +67,7 @@ namespace {
 
         const AsterKV::Core::Status firstStatus =
             writer.appendRecord(
-                AsterKV::Wal::makeSetRecord(1, "username", "jackson"));
+                AsterKV::Wal::makeSetRecord(1, "username", "alex"));
 
         const AsterKV::Core::Status secondStatus =
             writer.appendRecord(
@@ -76,8 +79,8 @@ namespace {
         return firstStatus.isOk() &&
                secondStatus.isOk() &&
                content ==
-                   "AKVWAL1 1 set 757365726e616d65 6a61636b736f6e\n"
-                   "AKVWAL1 2 del 757365726e616d65 -\n";
+                   "AKVWAL2 1 set 757365726e616d65 616c6578 8578e7b1\n"
+                   "AKVWAL2 2 del 757365726e616d65 - a3b2516f\n";
     }
 
     [[nodiscard]] bool testAppendHelperWritesRecord() {
@@ -93,7 +96,7 @@ namespace {
         removeIfExists(path);
 
         return status.isOk() &&
-               content == "AKVWAL1 1 set 6b6579 76616c7565\n";
+               content == "AKVWAL2 1 set 6b6579 76616c7565 6b8f16fe\n";
     }
 
     [[nodiscard]] bool testCanUseNoSyncPolicy() {
@@ -118,7 +121,7 @@ namespace {
         return status.isOk() &&
                closeStatus.isOk() &&
                writer.options().syncPolicy == AsterKV::Wal::WalSyncPolicy::None &&
-               content == "AKVWAL1 1 set 6b6579 76616c7565\n";
+               content == "AKVWAL2 1 set 6b6579 76616c7565 6b8f16fe\n";
     }
 
     [[nodiscard]] bool testRejectsEmptyPath() {
@@ -194,7 +197,7 @@ namespace {
                openAfterOpen &&
                openAfterAppend &&
                !openAfterClose &&
-               content == "AKVWAL1 1 set 757365726e616d65 616c6578\n";
+               content == "AKVWAL2 1 set 757365726e616d65 616c6578 8578e7b1\n";
     }
 
     [[nodiscard]] bool testWriterAppendsMultipleRecordsThroughOneHandle() {
@@ -225,9 +228,9 @@ namespace {
                thirdStatus.isOk() &&
                closeStatus.isOk() &&
                content ==
-                   "AKVWAL1 1 set 757365726e616d65 616c6578\n"
-                   "AKVWAL1 2 set 726f6c65 61646d696e\n"
-                   "AKVWAL1 3 del 757365726e616d65 -\n";
+                   "AKVWAL2 1 set 757365726e616d65 616c6578 8578e7b1\n"
+                   "AKVWAL2 2 set 726f6c65 61646d696e cf5c5a28\n"
+                   "AKVWAL2 3 del 757365726e616d65 - 22973448\n";
     }
 
     [[nodiscard]] bool testWriterRejectsAppendAfterClose() {
@@ -322,7 +325,7 @@ namespace {
     return appendStatus.isOk() &&
            flushStatus.isOk() &&
            closeStatus.isOk() &&
-           content == "AKVWAL1 1 set 757365726e616d65 616c6578\n";
+           content == "AKVWAL2 1 set 757365726e616d65 616c6578 8578e7b1\n";
 }
 
 [[nodiscard]] bool testFsyncEveryWritePolicyWritesRecord() {
@@ -346,81 +349,90 @@ namespace {
 
     return appendStatus.isOk() &&
            closeStatus.isOk() &&
-           content == "AKVWAL1 1 set 757365726e616d65 616c6578\n";
+           content == "AKVWAL2 1 set 757365726e616d65 616c6578 8578e7b1\n";
 }
+
+    [[nodiscard]] bool runTest(const char* name, bool (*test)()) {
+        if (test()) {
+            return true;
+        }
+
+        std::cerr << "FAILED: " << name << '\n';
+        return false;
+    }
 
 } // namespace
 
 int main() {
-    if (!testAppendsSingleSetRecord()) {
+    if (!runTest("testAppendsSingleSetRecord", testAppendsSingleSetRecord)) {
         return 1;
     }
 
-    if (!testAppendsMultipleRecordsInOrder()) {
+    if (!runTest("testAppendsMultipleRecordsInOrder", testAppendsMultipleRecordsInOrder)) {
         return 1;
     }
 
-    if (!testAppendHelperWritesRecord()) {
+    if (!runTest("testAppendHelperWritesRecord", testAppendHelperWritesRecord)) {
         return 1;
     }
 
-    if (!testCanUseNoSyncPolicy()) {
+    if (!runTest("testCanUseNoSyncPolicy", testCanUseNoSyncPolicy)) {
         return 1;
     }
 
-    if (!testRejectsEmptyPath()) {
+    if (!runTest("testRejectsEmptyPath", testRejectsEmptyPath)) {
         return 1;
     }
 
-    if (!testRejectsInvalidRecordBeforeCreatingFile()) {
+    if (!runTest("testRejectsInvalidRecordBeforeCreatingFile", testRejectsInvalidRecordBeforeCreatingFile)) {
         return 1;
     }
 
-    if (!testRejectsPathInsideMissingDirectory()) {
+    if (!runTest("testRejectsPathInsideMissingDirectory", testRejectsPathInsideMissingDirectory)) {
         return 1;
     }
 
-    if (!testExposesFilePath()) {
+    if (!runTest("testExposesFilePath", testExposesFilePath)) {
         return 1;
     }
 
-    if (!testWriterKeepsAppendHandleOpen()) {
+    if (!runTest("testWriterKeepsAppendHandleOpen", testWriterKeepsAppendHandleOpen)) {
         return 1;
     }
 
-    if (!testWriterAppendsMultipleRecordsThroughOneHandle()) {
+    if (!runTest("testWriterAppendsMultipleRecordsThroughOneHandle", testWriterAppendsMultipleRecordsThroughOneHandle)) {
         return 1;
     }
 
-    if (!testWriterRejectsAppendAfterClose()) {
+    if (!runTest("testWriterRejectsAppendAfterClose", testWriterRejectsAppendAfterClose)) {
         return 1;
     }
 
-    if (!testWriterRejectsFlushAfterClose()) {
+    if (!runTest("testWriterRejectsFlushAfterClose", testWriterRejectsFlushAfterClose)) {
         return 1;
     }
 
-    if (!testDefaultSyncPolicyIsFsyncEveryWrite()) {
+    if (!runTest("testDefaultSyncPolicyIsFsyncEveryWrite", testDefaultSyncPolicyIsFsyncEveryWrite)) {
         return 1;
     }
 
-    if (!testSyncPolicyToString()) {
+    if (!runTest("testSyncPolicyToString", testSyncPolicyToString)) {
         return 1;
     }
 
-    if (!testParsesSyncPolicy()) {
+    if (!runTest("testParsesSyncPolicy", testParsesSyncPolicy)) {
         return 1;
     }
 
-    if (!testRejectsUnknownSyncPolicy()) {
+    if (!runTest("testRejectsUnknownSyncPolicy", testRejectsUnknownSyncPolicy)) {
         return 1;
     }
 
-    if (!testFsyncOnFlushPolicyWritesRecord()) {
+    if (!runTest("testFsyncOnFlushPolicyWritesRecord", testFsyncOnFlushPolicyWritesRecord)) {
         return 1;
     }
 
-    if (!testFsyncEveryWritePolicyWritesRecord()) {
+    if (!runTest("testFsyncEveryWritePolicyWritesRecord", testFsyncEveryWritePolicyWritesRecord)) {
         return 1;
     }
 

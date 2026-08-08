@@ -35,11 +35,19 @@ Implemented foundations:
 - WAL writer lifecycle with long-lived append handle;
 - WAL fsync policy foundation;
 - Linux file descriptor based WAL writer.
+- WAL record checksum foundation.
+- `AKVWAL2` WAL record format.
+- Backward-compatible reading of `AKVWAL1`.
 
 Not implemented yet:
 - checksum validation;
 - directory sync policy;
 - recovery policy;
+- snapshots;
+- compaction;
+- production durability guarantees.
+- recovery policy;
+- corruption diagnostics report;
 - snapshots;
 - compaction;
 - production durability guarantees.
