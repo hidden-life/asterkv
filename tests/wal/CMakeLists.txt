@@ -93,3 +93,19 @@ add_test(
         NAME asterkv_wal_backed_storage_tests
         COMMAND asterkv_wal_backed_storage_tests
 )
+
+add_executable(asterkv_wal_checksum_tests
+        wal_checksum_test.cpp
+)
+
+target_link_libraries(asterkv_wal_checksum_tests
+        PRIVATE
+            AsterKV::Wal
+)
+
+asterkvApplyCompilerOptions(asterkv_wal_checksum_tests)
+
+add_test(
+        NAME asterkv_wal_checksum_tests
+        COMMAND asterkv_wal_checksum_tests
+)

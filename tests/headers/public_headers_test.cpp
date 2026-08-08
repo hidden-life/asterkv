@@ -23,6 +23,7 @@
 #include <asterkv/wal/wal_file_reader.h>
 #include <asterkv/wal/wal_replay.h>
 #include <asterkv/wal/wal_backed_storage.h>
+#include <asterkv/wal/wal_checksum.h>
 
 #include <string>
 
@@ -194,7 +195,28 @@ int main() {
     if (parsedPublicWalSyncPolicy.value() !=
         AsterKV::Wal::WalSyncPolicy::FsyncOnFlush) {
         return 1;
-        }
+    }
+
+    const AsterKV::Wal::WalChecksum publicChecksum =
+    AsterKV::Wal::compute("public wal checksum");
+
+    const std::string publicChecksumHex =
+        AsterKV::Wal::toHex(publicChecksum);
+
+    if (publicChecksumHex.size() != 8) {
+        return 1;
+    }
+
+    const auto parsedPublicChecksum =
+        AsterKV::Wal::fromHex(publicChecksumHex);
+
+    if (parsedPublicChecksum.isError()) {
+        return 1;
+    }
+
+    if (parsedPublicChecksum.value() != publicChecksum) {
+        return 1;
+    }
 
     const AsterKV::Wal::WalFileReader publicWalReader{
         "public_headers_test.wal",

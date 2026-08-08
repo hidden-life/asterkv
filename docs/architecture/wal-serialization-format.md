@@ -102,6 +102,27 @@ An empty record line is invalid.
 
 Each line is deserialized using the WAL record codec.
 
+## Current writer format
+The current writer format is:
+```text
+AKVWAL2 <sequence> <type> <key_hex> <value_hex> <checksum_hex>
+```
+
+`AKVWAL2` adds a CRC32 checksum field.
+
+The checksum is calculated over:
+```text
+<sequence> <type> <key_hex> <value_hex>
+```
+
+## Legacy reader compatibility
+The reader still accepts legacy `AKVWAL1` records:
+```text
+AKVWAL1 <sequence> <type> <key_hex> <value_hex>
+```
+
+The writer no longer emits `AKVWAL1`.
+
 ## Scope
 This step defines serialization and deserialization only.
 

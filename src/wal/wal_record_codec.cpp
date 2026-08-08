@@ -1,8 +1,10 @@
 #include <asterkv/wal/wal_record_codec.h>
+#include <asterkv/wal/wal_checksum.h>
 
 #include <array>
 #include <limits>
 #include <vector>
+#include <string>
 
 namespace AsterKV::Wal {
     namespace {
@@ -192,6 +194,111 @@ namespace AsterKV::Wal {
 
             return false;
         }
+
+        [[nodiscard]] std::string buildWalRecordPayload(
+            std::string_view sequenceNumber,
+            std::string_view type,
+            std::string_view keyHex,
+            std::string_view valueHex
+        ) {
+            std::string payload;
+            payload.reserve(
+                sequenceNumber.size() + type.size() + keyHex.size() + valueHex.size() + 3
+            );
+
+            payload.append(sequenceNumber);
+            payload.push_back(' ');
+            payload.append(type);
+            payload.push_back(' ');
+            payload.append(keyHex);
+            payload.push_back(' ');
+            payload.append(valueHex);
+
+            return payload;
+        }
+
+        [[nodiscard]] std::string buildWalRecordPayload(const WalRecord &record) {
+            return buildWalRecordPayload(
+                std::to_string(record.sequenceNumber),
+                walRecordTypeToString(record.type),
+                encodeWalField(record.key),
+                encodeWalField(record.value)
+                );
+        }
+
+        [[nodiscard]] Core::Result<WalRecord> parseWalRecordFields(
+            std::string_view sequenceNumberValue,
+            std::string_view typeValue,
+            std::string_view keyHexValue,
+            std::string_view valueHexValue
+        ) {
+            Core::Result<WalSequenceNumber> sequenceNumber = parseSequenceNumber(sequenceNumberValue);
+            if (sequenceNumber.isError()) {
+                return Core::Result<WalRecord>::failure(sequenceNumber.status());
+            }
+
+            Core::Result<WalRecordType> recordType = parseRecordType(typeValue);
+            if (recordType.isError()) {
+                return Core::Result<WalRecord>::failure(recordType.status());
+            }
+
+            Core::Result<std::string> key = hexDecode(keyHexValue);
+            if (key.isError()) {
+                return Core::Result<WalRecord>::failure(key.status());
+            }
+
+            Core::Result<std::string> value = hexDecode(valueHexValue);
+            if (value.isError()) {
+                return Core::Result<WalRecord>::failure(value.status());
+            }
+
+            WalRecord record {
+                .sequenceNumber = sequenceNumber.value(),
+                .type = recordType.value(),
+                .key = key.value(),
+                .value = value.value(),
+            };
+
+            const Core::Status validationStatus = validateWalRecord(record);
+            if (!validationStatus.isOk()) {
+                return Core::Result<WalRecord>::failure(validationStatus);
+            }
+
+            return Core::Result<WalRecord>::success(record);
+        }
+
+        [[nodiscard]] Core::Result<WalRecord> deserializeLegacyV1(const std::vector<std::string_view> &parts) {
+            if (parts.size() != 5 || hasEmptyPart(parts)) {
+                return Core::Result<WalRecord>::failure(
+                    Core::Status::invalidArgument("serialized WAL v1 record must contain 5 fields")
+                );
+            }
+
+            return parseWalRecordFields(parts[1], parts[2], parts[3], parts[4]);
+        }
+
+        [[nodiscard]] Core::Result<WalRecord> deserializeCurrentV2(const std::vector<std::string_view> &parts) {
+            if (parts.size() != 6 || hasEmptyPart(parts)) {
+                return Core::Result<WalRecord>::failure(
+                    Core::Status::invalidArgument("serialized WAL v2 record must contain 6 fields")
+                );
+            }
+
+            const std::string payload = buildWalRecordPayload(parts[1], parts[2], parts[3], parts[4]);
+            Core::Result<WalChecksum> storedChecksum = Wal::fromHex(parts[5]);
+            if (storedChecksum.isError()) {
+                return Core::Result<WalRecord>::failure(storedChecksum.status());
+            }
+
+            const WalChecksum computed = compute(payload);
+            if (storedChecksum.value() != computed) {
+                return Core::Result<WalRecord>::failure(
+                    Core::Status::invalidArgument("WAL record checksum mismatch")
+                );
+            }
+
+            return parseWalRecordFields(parts[1], parts[2], parts[3], parts[4]);
+        }
     }
 
     Core::Result<std::string> serialize(const WalRecord &record) {
@@ -200,18 +307,18 @@ namespace AsterKV::Wal {
             return Core::Result<std::string>::failure(validationStatus);
         }
 
-        std::string out;
-        out.reserve(record.key.size() * 2 + record.value.size() * 2 + 64);
+        const std::string payload = buildWalRecordPayload(record);
+        const std::string checksumHex = toHex(compute(payload));
 
+        std::string out;
+        out.reserve(
+            currentWalRecordFormatVersion.size() + payload.size() + checksumHex.size() + 3
+        );
         out.append(currentWalRecordFormatVersion);
         out.push_back(' ');
-        out.append(std::to_string(record.sequenceNumber));
+        out.append(payload);
         out.push_back(' ');
-        out.append(walRecordTypeToString(record.type));
-        out.push_back(' ');
-        out.append(encodeWalField(record.key));
-        out.push_back(' ');
-        out.append(encodeWalField(record.value));
+        out.append(checksumHex);
         out.push_back('\n');
 
         return Core::Result<std::string>::success(out);
@@ -224,46 +331,22 @@ namespace AsterKV::Wal {
         }
 
         const std::vector<std::string_view> parts = splitBySingleSpaces(serialized);
-        if (parts.size() != 5 || hasEmptyPart(parts)) {
-            return Core::Result<WalRecord>::failure(Core::Status::invalidArgument("serialized WAL record must contain 5 fields"));
+        if (parts.empty() || parts[0].empty()) {
+            return Core::Result<WalRecord>::failure(
+                Core::Status::invalidArgument("serialized WAL record version is empty")
+            );
         }
 
-        if (parts[0] != currentWalRecordFormatVersion) {
-            return Core::Result<WalRecord>::failure(Core::Status::invalidArgument("unsupported WAL record format version"));
+        if (parts[0] == legacyWalRecordFormatVersion) {
+            return deserializeLegacyV1(parts);
         }
 
-        Core::Result<WalSequenceNumber> seqNumber = parseSequenceNumber(parts[1]);
-        if (seqNumber.isError()) {
-            return Core::Result<WalRecord>::failure(seqNumber.status());
+        if (parts[0] == currentWalRecordFormatVersion) {
+            return deserializeCurrentV2(parts);
         }
 
-        Core::Result<WalRecordType> recordType = parseRecordType(parts[2]);
-        if (recordType.isError()) {
-            return Core::Result<WalRecord>::failure(recordType.status());
-        }
-
-        Core::Result<std::string> key = hexDecode(parts[3]);
-        if (key.isError()) {
-            return Core::Result<WalRecord>::failure(key.status());
-        }
-
-        Core::Result<std::string> value = hexDecode(parts[4]);
-        if (value.isError()) {
-            return Core::Result<WalRecord>::failure(value.status());
-        }
-
-        WalRecord record {
-            .sequenceNumber = seqNumber.value(),
-            .type = recordType.value(),
-            .key = key.value(),
-            .value = value.value()
-        };
-
-        const Core::Status validationStatus = validateWalRecord(record);
-        if (!validationStatus.isOk()) {
-            return Core::Result<WalRecord>::failure(validationStatus);
-        }
-
-        return Core::Result<WalRecord>::success(record);
+        return Core::Result<WalRecord>::failure(
+            Core::Status::invalidArgument("unsupported WAL record format version")
+        );
     }
 }

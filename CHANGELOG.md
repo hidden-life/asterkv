@@ -17,12 +17,20 @@ versions and annotated git tags in the `vMAJOR.MINOR.PATCH` format.
 - Added `wal_sync` server config option.
 - Added WAL sync policy tests.
 - Added WAL fsync policy architecture documentation and ADR.
+- Added WAL checksum foundation.
+- Added CRC32 WAL record checksum implementation.
+- Added `AKVWAL2` WAL record format.
+- Added checksum validation for `AKVWAL2` records.
+- Added backward-compatible reading for legacy `AKVWAL1` records.
+- Added WAL checksum tests.
+- Added WAL checksum architecture documentation and ADR.
 
 ### Changed
 - Changed `WalFileWriter` to keep an append stream open across multiple record appends.
 - Changed `WalBackedStorage` to use a long-lived WAL writer.
 - Changed `WalFileWriter` to use a Linux file descriptor based append path.
 - Changed default WAL sync policy to `fsync_every_write`.
+- Changed WAL writer serialization output from `AKVWAL1` to `AKVWAL2`.
 
 ## [0.3.0] - 2026-08-04
 ### Added

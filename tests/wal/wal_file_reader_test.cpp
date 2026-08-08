@@ -5,6 +5,7 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <iostream>
 
 namespace {
 
@@ -50,7 +51,7 @@ void removeIfExists(const std::filesystem::path& path) {
 
     writeFile(
         path,
-        "AKVWAL1 1 set 757365726e616d65 6a61636b736f6e\n");
+        "AKVWAL1 1 set 757365726e616d65 616c6578\n");
 
     const auto records = AsterKV::Wal::readRecordsFromFile(path.string());
 
@@ -61,7 +62,7 @@ void removeIfExists(const std::filesystem::path& path) {
            records.value()[0].sequenceNumber == 1 &&
            records.value()[0].type == AsterKV::Wal::WalRecordType::Set &&
            records.value()[0].key == "username" &&
-           records.value()[0].value == "jackson";
+           records.value()[0].value == "alex";
 }
 
 [[nodiscard]] bool testReadsMultipleRecordsInOrder() {
@@ -70,7 +71,7 @@ void removeIfExists(const std::filesystem::path& path) {
 
     writeFile(
         path,
-        "AKVWAL1 1 set 757365726e616d65 6a61636b736f6e\n"
+        "AKVWAL1 1 set 757365726e616d65 616c6578\n"
         "AKVWAL1 2 del 757365726e616d65 -\n");
 
     const auto records = AsterKV::Wal::readRecordsFromFile(path.string());
@@ -82,7 +83,7 @@ void removeIfExists(const std::filesystem::path& path) {
            records.value()[0].sequenceNumber == 1 &&
            records.value()[0].type == AsterKV::Wal::WalRecordType::Set &&
            records.value()[0].key == "username" &&
-           records.value()[0].value == "jackson" &&
+           records.value()[0].value == "alex" &&
            records.value()[1].sequenceNumber == 2 &&
            records.value()[1].type == AsterKV::Wal::WalRecordType::Del &&
            records.value()[1].key == "username" &&
@@ -188,46 +189,84 @@ void removeIfExists(const std::filesystem::path& path) {
     return records.isError();
 }
 
+    [[nodiscard]] bool testReadsCurrentV2Records() {
+    const std::filesystem::path path = makeTempWalPath("v2");
+    removeIfExists(path);
+
+    writeFile(
+        path,
+        "AKVWAL2 1 set 757365726e616d65 616c6578 8578e7b1\n"
+        "AKVWAL2 2 del 757365726e616d65 - a3b2516f\n");
+
+    const auto records = AsterKV::Wal::readRecordsFromFile(path.string());
+
+    removeIfExists(path);
+
+    return records.isOk() &&
+           records.value().size() == 2 &&
+           records.value()[0].sequenceNumber == 1 &&
+           records.value()[0].type == AsterKV::Wal::WalRecordType::Set &&
+           records.value()[0].key == "username" &&
+           records.value()[0].value == "alex" &&
+           records.value()[1].sequenceNumber == 2 &&
+           records.value()[1].type == AsterKV::Wal::WalRecordType::Del &&
+           records.value()[1].key == "username" &&
+           records.value()[1].value.empty();
+}
+
+    [[nodiscard]] bool runTest(const char* name, bool (*test)()) {
+    if (test()) {
+        return true;
+    }
+
+    std::cerr << "FAILED: " << name << '\n';
+    return false;
+}
+
 } // namespace
 
 int main() {
-    if (!testReadsEmptyFile()) {
+    if (!runTest("testReadsEmptyFile", testReadsEmptyFile)) {
         return 1;
     }
 
-    if (!testReadsSingleSetRecord()) {
+    if (!runTest("testReadsSingleSetRecord", testReadsSingleSetRecord)) {
         return 1;
     }
 
-    if (!testReadsMultipleRecordsInOrder()) {
+    if (!runTest("testReadsMultipleRecordsInOrder", testReadsMultipleRecordsInOrder)) {
         return 1;
     }
 
-    if (!testReadsCrLfRecords()) {
+    if (!runTest("testReadsCurrentV2Records", testReadsCurrentV2Records)) {
         return 1;
     }
 
-    if (!testReaderClassReadsRecords()) {
+    if (!runTest("testReadsCrLfRecords", testReadsCrLfRecords)) {
         return 1;
     }
 
-    if (!testRejectsEmptyPath()) {
+    if (!runTest("testReaderClassReadsRecords", testReaderClassReadsRecords)) {
         return 1;
     }
 
-    if (!testRejectsMissingFile()) {
+    if (!runTest("testRejectsEmptyPath", testRejectsEmptyPath)) {
         return 1;
     }
 
-    if (!testRejectsInvalidRecordLine()) {
+    if (!runTest("testRejectsMissingFile", testRejectsMissingFile)) {
         return 1;
     }
 
-    if (!testRejectsEmptyRecordLine()) {
+    if (!runTest("testRejectsInvalidRecordLine", testRejectsInvalidRecordLine)) {
         return 1;
     }
 
-    if (!testRejectsSecondInvalidRecordLine()) {
+    if (!runTest("testRejectsEmptyRecordLine", testRejectsEmptyRecordLine)) {
+        return 1;
+    }
+
+    if (!runTest("testRejectsSecondInvalidRecordLine", testRejectsSecondInvalidRecordLine)) {
         return 1;
     }
 
