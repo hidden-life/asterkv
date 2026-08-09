@@ -24,6 +24,12 @@ versions and annotated git tags in the `vMAJOR.MINOR.PATCH` format.
 - Added backward-compatible reading for legacy `AKVWAL1` records.
 - Added WAL checksum tests.
 - Added WAL checksum architecture documentation and ADR.
+- Added WAL recovery diagnostics foundation.
+- Added explicit `fail_fast` WAL recovery policy.
+- Added diagnostic failure kinds for WAL read, parse, and replay failures.
+- Added formatted WAL recovery diagnostic status messages.
+- Added WAL recovery diagnostic tests.
+- Added WAL recovery diagnostics architecture documentation and ADR.
 
 ### Changed
 - Changed `WalFileWriter` to keep an append stream open across multiple record appends.
@@ -31,6 +37,8 @@ versions and annotated git tags in the `vMAJOR.MINOR.PATCH` format.
 - Changed `WalFileWriter` to use a Linux file descriptor based append path.
 - Changed default WAL sync policy to `fsync_every_write`.
 - Changed WAL writer serialization output from `AKVWAL1` to `AKVWAL2`.
+- Improved WAL file reader error messages with path, line number, failure kind, and raw line diagnostics.
+- Improved WAL replay error messages with sequence-number diagnostics.
 
 ## [0.3.0] - 2026-08-04
 ### Added

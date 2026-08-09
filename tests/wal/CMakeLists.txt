@@ -109,3 +109,19 @@ add_test(
         NAME asterkv_wal_checksum_tests
         COMMAND asterkv_wal_checksum_tests
 )
+
+add_executable(asterkv_wal_recovery_diagnostics_tests
+        wal_recovery_diagnostic_test.cpp
+)
+
+target_link_libraries(asterkv_wal_recovery_diagnostics_tests
+        PRIVATE
+        AsterKV::Wal
+)
+
+asterkvApplyCompilerOptions(asterkv_wal_recovery_diagnostics_tests)
+
+add_test(
+        NAME asterkv_wal_recovery_diagnostics_tests
+        COMMAND asterkv_wal_recovery_diagnostics_tests
+)

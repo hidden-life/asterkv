@@ -6,31 +6,71 @@
 
 namespace AsterKV::Wal {
     namespace {
-        [[nodiscard]] Core::Status makeLineParseError(std::size_t lineNumber, const Core::Status &status) {
-            std::string message = "failed to parse WAL record at line ";
-            message.append(std::to_string(lineNumber));
-            message.append(": ");
-            message.append(status.message());
+        [[nodiscard]] WalRecoveryDiagnostic makeFileDiagnostic(
+            WalRecoveryFailureKind kind,
+            std::string_view path,
+            std::string message
+        ) {
+            WalRecoveryDiagnostic diagnostic;
+            diagnostic.kind = kind;
+            diagnostic.filePath = std::string {path};
+            diagnostic.message = std::move(message);
 
-            return Core::Status::invalidArgument(std::move(message));
+            return diagnostic;
+        }
+
+        [[nodiscard]] WalRecoveryDiagnostic makeLineDiagnostic(
+            WalRecoveryFailureKind kind,
+            std::string_view path,
+            std::size_t lineNumber,
+            std::string_view line,
+            std::string message
+        ) {
+            WalRecoveryDiagnostic diagnostic;
+            diagnostic.kind = kind;
+            diagnostic.lineNumber = lineNumber;
+            diagnostic.rawLine = line;
+            diagnostic.message = std::move(message);
+            diagnostic.filePath = std::string {path};
+
+            return diagnostic;
+        }
+
+        [[nodiscard]] Core::Result<std::vector<WalRecord>> makeReadFailure(const WalRecoveryDiagnostic &diagnostic) {
+            return Core::Result<std::vector<WalRecord>>::failure(makeWalRecoveryDiagnosticStatus(diagnostic));
         }
     }
 
-    WalFileReader::WalFileReader(std::string path) : path_(std::move(path)) {
+    WalFileReader::WalFileReader(std::string path, WalRecoveryOptions options) :
+        path_(std::move(path)),
+        options_(options) {
     }
 
-    const std::string & WalFileReader::path() const noexcept {
+    const std::string &WalFileReader::path() const noexcept {
         return path_;
     }
 
-    Core::Result<std::vector<WalRecord>> WalFileReader::readAll() const {
-        return readRecordsFromFile(path_);
+    const WalRecoveryOptions &WalFileReader::options() const noexcept {
+        return options_;
     }
 
-    Core::Result<std::vector<WalRecord>> readRecordsFromFile(std::string_view path) {
+    Core::Result<std::vector<WalRecord>> WalFileReader::readAll() const {
+        return readRecordsFromFile(path_, options_);
+    }
+
+    Core::Result<std::vector<WalRecord>> readRecordsFromFile(std::string_view path, WalRecoveryOptions options) {
+        switch (options.policy) {
+            case WalRecoveryPolicy::FailFast:
+                break;
+        }
+
         if (path.empty()) {
-            return Core::Result<std::vector<WalRecord>>::failure(
-                Core::Status::invalidArgument("WAL file path must not be empty")
+            return makeReadFailure(
+                makeFileDiagnostic(
+                    WalRecoveryFailureKind::InvalidPath,
+                    path,
+                    "WAL file path must not be empty"
+                )
             );
         }
 
@@ -38,8 +78,12 @@ namespace AsterKV::Wal {
 
         std::ifstream input {pathString, std::ios::binary};
         if (!input.is_open()) {
-            return Core::Result<std::vector<WalRecord>>::failure(
-                Core::Status::unavailable("failed to open WAL file for read")
+            return makeReadFailure(
+                makeFileDiagnostic(
+                    WalRecoveryFailureKind::OpenFailed,
+                    path,
+                    "failed to open WAL file for read"
+                )
             );
         }
 
@@ -51,15 +95,27 @@ namespace AsterKV::Wal {
             ++lineNumber;
 
             if (line.empty()) {
-                return Core::Result<std::vector<WalRecord>>::failure(
-                    Core::Status::invalidArgument("WAL file contains empty record line")
+                return makeReadFailure(
+                    makeLineDiagnostic(
+                        WalRecoveryFailureKind::EmptyRecordLine,
+                        path,
+                        lineNumber,
+                        line,
+                        "WAL file contains empty record line"
+                    )
                 );
             }
 
             Core::Result<WalRecord> record = deserialize(line);
             if (record.isError()) {
-                return Core::Result<std::vector<WalRecord>>::failure(
-                    makeLineParseError(lineNumber, record.status())
+                return makeReadFailure(
+                    makeLineDiagnostic(
+                        WalRecoveryFailureKind::RecordParseFailed,
+                        path,
+                        lineNumber,
+                        line,
+                        record.status().message()
+                    )
                 );
             }
 
@@ -67,8 +123,12 @@ namespace AsterKV::Wal {
         }
 
         if (input.bad()) {
-            return Core::Result<std::vector<WalRecord>>::failure(
-                Core::Status::invalidArgument("failed to read WAL file")
+            return makeReadFailure(
+                makeFileDiagnostic(
+                    WalRecoveryFailureKind::ReadFailed,
+                    path,
+                    "failed to read WAL file"
+                )
             );
         }
 

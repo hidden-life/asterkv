@@ -23,6 +23,12 @@ namespace {
     return std::filesystem::temp_directory_path() / fileName;
 }
 
+    [[nodiscard]] bool contains(
+    std::string_view value,
+    std::string_view expectedPart) {
+    return value.find(expectedPart) != std::string_view::npos;
+}
+
 void writeFile(const std::filesystem::path& path, std::string_view content) {
     std::ofstream output{path, std::ios::binary};
     output << content;
@@ -135,58 +141,86 @@ void removeIfExists(const std::filesystem::path& path) {
     return records.isError();
 }
 
-[[nodiscard]] bool testRejectsMissingFile() {
-    const std::filesystem::path path = makeTempWalPath("missing");
-    removeIfExists(path);
+    [[nodiscard]] bool testRejectsMissingFile() {
+        const std::filesystem::path path = makeTempWalPath("missing");
+        removeIfExists(path);
 
-    const auto records = AsterKV::Wal::readRecordsFromFile(path.string());
+        const auto records = AsterKV::Wal::readRecordsFromFile(path.string());
 
-    return records.isError();
-}
+        return records.isError() &&
+               contains(records.status().message(), "kind=open_failed") &&
+               contains(records.status().message(), path.string());
+    }
 
-[[nodiscard]] bool testRejectsInvalidRecordLine() {
-    const std::filesystem::path path = makeTempWalPath("invalid_record");
-    removeIfExists(path);
+    [[nodiscard]] bool testRejectsInvalidRecordLine() {
+        const std::filesystem::path path = makeTempWalPath("invalid_record");
+        removeIfExists(path);
 
-    writeFile(path, "BADWAL1 1 set 6b6579 76616c7565\n");
+        writeFile(path, "BADWAL1 1 set 6b6579 76616c7565\n");
 
-    const auto records = AsterKV::Wal::readRecordsFromFile(path.string());
+        const auto records = AsterKV::Wal::readRecordsFromFile(path.string());
 
-    removeIfExists(path);
+        removeIfExists(path);
 
-    return records.isError();
-}
+        return records.isError() &&
+               contains(records.status().message(), "kind=record_parse_failed") &&
+               contains(records.status().message(), "line=1") &&
+               contains(records.status().message(), "BADWAL1");
+    }
 
-[[nodiscard]] bool testRejectsEmptyRecordLine() {
-    const std::filesystem::path path = makeTempWalPath("empty_line");
+    [[nodiscard]] bool testRejectsEmptyRecordLine() {
+        const std::filesystem::path path = makeTempWalPath("empty_line");
+        removeIfExists(path);
+
+        writeFile(
+            path,
+            "AKVWAL1 1 set 6b6579 76616c7565\n"
+            "\n");
+
+        const auto records = AsterKV::Wal::readRecordsFromFile(path.string());
+
+        removeIfExists(path);
+
+        return records.isError() &&
+               contains(records.status().message(), "kind=empty_record_line") &&
+               contains(records.status().message(), "line=2");
+    }
+
+    [[nodiscard]] bool testRejectsSecondInvalidRecordLine() {
+        const std::filesystem::path path = makeTempWalPath("second_invalid");
+        removeIfExists(path);
+
+        writeFile(
+            path,
+            "AKVWAL1 1 set 6b6579 76616c7565\n"
+            "AKVWAL1 0 set 6b6579 76616c7565\n");
+
+        const auto records = AsterKV::Wal::readRecordsFromFile(path.string());
+
+        removeIfExists(path);
+
+        return records.isError() &&
+               contains(records.status().message(), "kind=record_parse_failed") &&
+               contains(records.status().message(), "line=2");
+    }
+
+    [[nodiscard]] bool testRejectsChecksumMismatchWithDiagnostic() {
+    const std::filesystem::path path = makeTempWalPath("checksum_mismatch");
     removeIfExists(path);
 
     writeFile(
         path,
-        "AKVWAL1 1 set 6b6579 76616c7565\n"
-        "\n");
+        "AKVWAL2 1 set 757365726e616d65 616c6578 00000000\n");
 
     const auto records = AsterKV::Wal::readRecordsFromFile(path.string());
 
     removeIfExists(path);
 
-    return records.isError();
-}
-
-[[nodiscard]] bool testRejectsSecondInvalidRecordLine() {
-    const std::filesystem::path path = makeTempWalPath("second_invalid");
-    removeIfExists(path);
-
-    writeFile(
-        path,
-        "AKVWAL1 1 set 6b6579 76616c7565\n"
-        "AKVWAL1 0 set 6b6579 76616c7565\n");
-
-    const auto records = AsterKV::Wal::readRecordsFromFile(path.string());
-
-    removeIfExists(path);
-
-    return records.isError();
+    return records.isError() &&
+           contains(records.status().message(), "kind=record_parse_failed") &&
+           contains(records.status().message(), "line=1") &&
+           contains(records.status().message(), "checksum mismatch") &&
+           contains(records.status().message(), "AKVWAL2");
 }
 
     [[nodiscard]] bool testReadsCurrentV2Records() {
@@ -267,6 +301,10 @@ int main() {
     }
 
     if (!runTest("testRejectsSecondInvalidRecordLine", testRejectsSecondInvalidRecordLine)) {
+        return 1;
+    }
+
+    if (!runTest("testRejectsChecksumMismatchWithDiagnostic", testRejectsChecksumMismatchWithDiagnostic)) {
         return 1;
     }
 

@@ -38,6 +38,8 @@ Implemented foundations:
 - WAL record checksum foundation.
 - `AKVWAL2` WAL record format.
 - Backward-compatible reading of `AKVWAL1`.
+- WAL recovery diagnostics foundation.
+- Explicit fail-fast WAL recovery policy.
 
 Not implemented yet:
 - checksum validation;
