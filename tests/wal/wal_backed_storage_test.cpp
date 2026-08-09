@@ -7,6 +7,8 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <fstream>
+#include <iostream>
 
 namespace {
 
@@ -27,6 +29,17 @@ namespace {
 void removeIfExists(const std::filesystem::path& path) {
     std::error_code error;
     std::filesystem::remove(path, error);
+}
+
+    void writeFile(const std::filesystem::path& path, std::string_view content) {
+    std::ofstream output{path, std::ios::binary};
+    output << content;
+}
+
+    [[nodiscard]] bool contains(
+    std::string_view value,
+    std::string_view expectedPart) {
+    return value.find(expectedPart) != std::string_view::npos;
 }
 
 [[nodiscard]] bool testSetWritesWalAndUpdatesStorage() {
@@ -127,6 +140,27 @@ void removeIfExists(const std::filesystem::path& path) {
            recoveredWalStorage.nextSequenceNumber() == 4;
 }
 
+    [[nodiscard]] bool testRecoverReportsCorruptedWalLineDiagnostic() {
+    const std::filesystem::path path = makeTempWalPath("corrupted_recover");
+    removeIfExists(path);
+
+    writeFile(
+        path,
+        "AKVWAL2 1 set 757365726e616d65 616c6578 00000000\n");
+
+    AsterKV::Storage::InMemoryStorage storage;
+    AsterKV::Wal::WalBackedStorage walStorage{storage, path.string()};
+
+    const AsterKV::Core::Status recoverStatus = walStorage.recover();
+
+    removeIfExists(path);
+
+    return !recoverStatus.isOk() &&
+           contains(recoverStatus.message(), "kind=record_parse_failed") &&
+           contains(recoverStatus.message(), "line=1") &&
+           contains(recoverStatus.message(), "checksum mismatch");
+}
+
 [[nodiscard]] bool testRejectsEmptyWalPathOnSet() {
     AsterKV::Storage::InMemoryStorage storage;
     AsterKV::Wal::WalBackedStorage walStorage{storage, ""};
@@ -213,30 +247,43 @@ void removeIfExists(const std::filesystem::path& path) {
            records.value()[0].value == "alex";
 }
 
+    [[nodiscard]] bool runTest(const char* name, bool (*test)()) {
+    if (test()) {
+        return true;
+    }
+
+    std::cerr << "FAILED: " << name << '\n';
+    return false;
+}
+
 } // namespace
 
 int main() {
-    if (!testSetWritesWalAndUpdatesStorage()) {
+    if (!runTest("testSetWritesWalAndUpdatesStorage", testSetWritesWalAndUpdatesStorage)) {
         return 1;
     }
 
-    if (!testDelWritesWalAndUpdatesStorage()) {
+    if (!runTest("testDelWritesWalAndUpdatesStorage", testDelWritesWalAndUpdatesStorage)) {
         return 1;
     }
 
-    if (!testRecoverRestoresStorageState()) {
+    if (!runTest("testRecoverRestoresStorageState", testRecoverRestoresStorageState)) {
         return 1;
     }
 
-    if (!testRejectsEmptyWalPathOnSet()) {
+    if (!runTest("testRecoverReportsCorruptedWalLineDiagnostic", testRecoverReportsCorruptedWalLineDiagnostic)) {
         return 1;
     }
 
-    if (!testWalBackedStorageAppendsMultipleMutations()) {
+    if (!runTest("testRejectsEmptyWalPathOnSet", testRejectsEmptyWalPathOnSet)) {
         return 1;
     }
 
-    if (!testWalBackedStorageUsesConfiguredNoSyncPolicy()) {
+    if (!runTest("testWalBackedStorageAppendsMultipleMutations", testWalBackedStorageAppendsMultipleMutations)) {
+        return 1;
+    }
+
+    if (!runTest("testWalBackedStorageUsesConfiguredNoSyncPolicy", testWalBackedStorageUsesConfiguredNoSyncPolicy)) {
         return 1;
     }
 

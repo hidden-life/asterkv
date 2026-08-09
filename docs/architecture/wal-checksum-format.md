@@ -43,6 +43,12 @@ For `AKVWAL2`, deserialization validates:
 - key/value hex fields;
 - logical WAL record rules.
 
+## Recovery diagnostics
+Checksum mismatch errors are reported through WAL recovery diagnostics.
+
+For `AKVWAL2`, a checksum mismatch produces a `record_parse_failed` diagnostic
+with the failing line number and raw WAL line.
+
 ## Scope
 This step adds record-level checksum validation.
 

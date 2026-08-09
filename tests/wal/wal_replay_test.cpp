@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <iostream>
 
 namespace {
 
@@ -27,6 +28,20 @@ public:
     std::vector<std::string> events;
 };
 
+    class FailingReplayTarget final : public AsterKV::Wal::WalReplayTarget {
+    public:
+        [[nodiscard]] AsterKV::Core::Status set(
+            std::string_view,
+            std::string_view) override {
+            return AsterKV::Core::Status::unavailable("fake set failure");
+        }
+
+        [[nodiscard]] AsterKV::Core::Status del(
+            std::string_view) override {
+            return AsterKV::Core::Status::unavailable("fake del failure");
+        }
+    };
+
 [[nodiscard]] std::filesystem::path makeTempWalPath(std::string_view suffix) {
     const auto now = std::chrono::steady_clock::now()
                          .time_since_epoch()
@@ -44,6 +59,12 @@ public:
 void removeIfExists(const std::filesystem::path& path) {
     std::error_code error;
     std::filesystem::remove(path, error);
+}
+
+    [[nodiscard]] bool contains(
+    std::string_view value,
+    std::string_view expectedPart) {
+    return value.find(expectedPart) != std::string_view::npos;
 }
 
 [[nodiscard]] bool testReplaysSetRecord() {
@@ -103,6 +124,22 @@ void removeIfExists(const std::filesystem::path& path) {
     return !status.isOk() && target.events.empty();
 }
 
+    [[nodiscard]] bool testReplayRecordsReportsReplayDiagnostic() {
+    FailingReplayTarget target;
+
+    const std::vector<AsterKV::Wal::WalRecord> records{
+        AsterKV::Wal::makeSetRecord(7, "username", "alex"),
+    };
+
+    const AsterKV::Core::Status status =
+        AsterKV::Wal::replayRecords(records, target);
+
+    return !status.isOk() &&
+           contains(status.message(), "kind=record_replay_failed") &&
+           contains(status.message(), "sequence=7") &&
+           contains(status.message(), "fake set failure");
+}
+
 [[nodiscard]] bool testReplaysWalFile() {
     const std::filesystem::path path = makeTempWalPath("file");
     removeIfExists(path);
@@ -132,26 +169,39 @@ void removeIfExists(const std::filesystem::path& path) {
            target.events[1] == "del:username";
 }
 
+    [[nodiscard]] bool runTest(const char* name, bool (*test)()) {
+    if (test()) {
+        return true;
+    }
+
+    std::cerr << "FAILED: " << name << '\n';
+    return false;
+}
+
 } // namespace
 
 int main() {
-    if (!testReplaysSetRecord()) {
+    if (!runTest("testReplaysSetRecord", testReplaysSetRecord)) {
         return 1;
     }
 
-    if (!testReplaysDelRecord()) {
+    if (!runTest("testReplaysDelRecord", testReplaysDelRecord)) {
         return 1;
     }
 
-    if (!testReplaysRecordsInOrder()) {
+    if (!runTest("testReplaysRecordsInOrder", testReplaysRecordsInOrder)) {
         return 1;
     }
 
-    if (!testRejectsInvalidRecord()) {
+    if (!runTest("testRejectsInvalidRecord", testRejectsInvalidRecord)) {
         return 1;
     }
 
-    if (!testReplaysWalFile()) {
+    if (!runTest("testReplayRecordsReportsReplayDiagnostic", testReplayRecordsReportsReplayDiagnostic)) {
+        return 1;
+    }
+
+    if (!runTest("testReplaysWalFile", testReplaysWalFile)) {
         return 1;
     }
 

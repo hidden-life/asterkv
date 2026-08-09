@@ -24,6 +24,7 @@
 #include <asterkv/wal/wal_replay.h>
 #include <asterkv/wal/wal_backed_storage.h>
 #include <asterkv/wal/wal_checksum.h>
+#include <asterkv/wal/wal_recovery_diagnostic.h>
 
 #include <string>
 
@@ -217,6 +218,39 @@ int main() {
     if (parsedPublicChecksum.value() != publicChecksum) {
         return 1;
     }
+
+    const AsterKV::Wal::WalRecoveryOptions publicRecoveryOptions{};
+
+    if (publicRecoveryOptions.policy !=
+        AsterKV::Wal::WalRecoveryPolicy::FailFast) {
+        return 1;
+        }
+
+    if (AsterKV::Wal::walRecoveryPolicyToString(
+            publicRecoveryOptions.policy) != "fail_fast") {
+        return 1;
+            }
+
+    const auto parsedPublicRecoveryPolicy =
+        AsterKV::Wal::walRecoveryPolicyFromString("fail_fast");
+
+    if (parsedPublicRecoveryPolicy.isError()) {
+        return 1;
+    }
+
+    AsterKV::Wal::WalRecoveryDiagnostic publicDiagnostic;
+    publicDiagnostic.kind =
+        AsterKV::Wal::WalRecoveryFailureKind::RecordParseFailed;
+    publicDiagnostic.lineNumber = 1;
+    publicDiagnostic.message = "public diagnostic";
+
+    const std::string publicDiagnosticMessage =
+        AsterKV::Wal::formatWalRecoveryDiagnostic(publicDiagnostic);
+
+    if (publicDiagnosticMessage.find("kind=record_parse_failed") ==
+        std::string::npos) {
+        return 1;
+        }
 
     const AsterKV::Wal::WalFileReader publicWalReader{
         "public_headers_test.wal",
