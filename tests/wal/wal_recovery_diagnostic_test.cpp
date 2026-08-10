@@ -25,23 +25,32 @@ namespace {
 
 [[nodiscard]] bool testFailureKindToString() {
     return AsterKV::Wal::walRecoveryFailureKindToString(
-               AsterKV::Wal::WalRecoveryFailureKind::InvalidPath) ==
-               "invalid_path" &&
-           AsterKV::Wal::walRecoveryFailureKindToString(
-               AsterKV::Wal::WalRecoveryFailureKind::OpenFailed) ==
-               "open_failed" &&
-           AsterKV::Wal::walRecoveryFailureKindToString(
-               AsterKV::Wal::WalRecoveryFailureKind::ReadFailed) ==
-               "read_failed" &&
-           AsterKV::Wal::walRecoveryFailureKindToString(
-               AsterKV::Wal::WalRecoveryFailureKind::EmptyRecordLine) ==
-               "empty_record_line" &&
-           AsterKV::Wal::walRecoveryFailureKindToString(
-               AsterKV::Wal::WalRecoveryFailureKind::RecordParseFailed) ==
-               "record_parse_failed" &&
-           AsterKV::Wal::walRecoveryFailureKindToString(
-               AsterKV::Wal::WalRecoveryFailureKind::RecordReplayFailed) ==
-               "record_replay_failed";
+           AsterKV::Wal::WalRecoveryFailureKind::InvalidPath) ==
+           "invalid_path" &&
+       AsterKV::Wal::walRecoveryFailureKindToString(
+           AsterKV::Wal::WalRecoveryFailureKind::OpenFailed) ==
+           "open_failed" &&
+       AsterKV::Wal::walRecoveryFailureKindToString(
+           AsterKV::Wal::WalRecoveryFailureKind::ReadFailed) ==
+           "read_failed" &&
+       AsterKV::Wal::walRecoveryFailureKindToString(
+           AsterKV::Wal::WalRecoveryFailureKind::EmptyRecordLine) ==
+           "empty_record_line" &&
+       AsterKV::Wal::walRecoveryFailureKindToString(
+           AsterKV::Wal::WalRecoveryFailureKind::RecordParseFailed) ==
+           "record_parse_failed" &&
+       AsterKV::Wal::walRecoveryFailureKindToString(
+           AsterKV::Wal::WalRecoveryFailureKind::RecordReplayFailed) ==
+           "record_replay_failed" &&
+       AsterKV::Wal::walRecoveryFailureKindToString(
+           AsterKV::Wal::WalRecoveryFailureKind::DuplicateSequence) ==
+           "duplicate_sequence" &&
+       AsterKV::Wal::walRecoveryFailureKindToString(
+           AsterKV::Wal::WalRecoveryFailureKind::SequenceGap) ==
+           "sequence_gap" &&
+       AsterKV::Wal::walRecoveryFailureKindToString(
+           AsterKV::Wal::WalRecoveryFailureKind::SequenceOutOfOrder) ==
+           "sequence_out_of_order";
 }
 
 [[nodiscard]] bool testFormatsLineDiagnostic() {
@@ -78,6 +87,24 @@ namespace {
     return formatted.find("kind=record_replay_failed") != std::string::npos &&
            formatted.find("sequence=11") != std::string::npos &&
            formatted.find("key not found") != std::string::npos;
+}
+
+    [[nodiscard]] bool testFormatsSequenceDiagnostic() {
+    AsterKV::Wal::WalRecoveryDiagnostic diagnostic;
+    diagnostic.kind = AsterKV::Wal::WalRecoveryFailureKind::SequenceGap;
+    diagnostic.filePath = "/tmp/asterkv.wal";
+    diagnostic.lineNumber = 2;
+    diagnostic.sequenceNumber = 3;
+    diagnostic.message = "WAL sequence gap";
+
+    const std::string formatted =
+        AsterKV::Wal::formatWalRecoveryDiagnostic(diagnostic);
+
+    return formatted.find("kind=sequence_gap") != std::string::npos &&
+           formatted.find("path=/tmp/asterkv.wal") != std::string::npos &&
+           formatted.find("line=2") != std::string::npos &&
+           formatted.find("sequence=3") != std::string::npos &&
+           formatted.find("WAL sequence gap") != std::string::npos;
 }
 
 [[nodiscard]] bool testDiagnosticStatusUsesInvalidArgumentForParseFailure() {
@@ -139,6 +166,10 @@ int main() {
     }
 
     if (!runTest("testFormatsLineDiagnostic", testFormatsLineDiagnostic)) {
+        return 1;
+    }
+
+    if (!runTest("testFormatsSequenceDiagnostic", testFormatsSequenceDiagnostic)) {
         return 1;
     }
 

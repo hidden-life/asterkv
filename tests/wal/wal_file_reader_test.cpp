@@ -223,6 +223,64 @@ void removeIfExists(const std::filesystem::path& path) {
            contains(records.status().message(), "AKVWAL2");
 }
 
+    [[nodiscard]] bool testRejectsDuplicateSequenceWithDiagnostic() {
+    const std::filesystem::path path = makeTempWalPath("duplicate_sequence");
+    removeIfExists(path);
+
+    writeFile(
+        path,
+        "AKVWAL2 1 set 757365726e616d65 616c6578 8578e7b1\n"
+        "AKVWAL2 1 set 726f6c65 61646d696e fab1ec7b\n");
+
+    const auto records = AsterKV::Wal::readRecordsFromFile(path.string());
+
+    removeIfExists(path);
+
+    return records.isError() &&
+           contains(records.status().message(), "kind=duplicate_sequence") &&
+           contains(records.status().message(), "line=2") &&
+           contains(records.status().message(), "sequence=1");
+}
+
+[[nodiscard]] bool testRejectsSequenceGapWithDiagnostic() {
+    const std::filesystem::path path = makeTempWalPath("sequence_gap");
+    removeIfExists(path);
+
+    writeFile(
+        path,
+        "AKVWAL2 1 set 757365726e616d65 616c6578 8578e7b1\n"
+        "AKVWAL2 3 del 757365726e616d65 - 22973448\n");
+
+    const auto records = AsterKV::Wal::readRecordsFromFile(path.string());
+
+    removeIfExists(path);
+
+    return records.isError() &&
+           contains(records.status().message(), "kind=sequence_gap") &&
+           contains(records.status().message(), "line=2") &&
+           contains(records.status().message(), "sequence=3");
+}
+
+    [[nodiscard]] bool testRejectsOutOfOrderSequenceWithDiagnostic() {
+    const std::filesystem::path path = makeTempWalPath("sequence_out_of_order");
+    removeIfExists(path);
+
+    writeFile(
+        path,
+        "AKVWAL2 1 set 757365726e616d65 616c6578 8578e7b1\n"
+        "AKVWAL2 2 set 726f6c65 61646d696e cf5c5a28\n"
+        "AKVWAL2 1 del 757365726e616d65 - fbacf847\n");
+
+    const auto records = AsterKV::Wal::readRecordsFromFile(path.string());
+
+    removeIfExists(path);
+
+    return records.isError() &&
+           contains(records.status().message(), "kind=sequence_out_of_order") &&
+           contains(records.status().message(), "line=3") &&
+           contains(records.status().message(), "sequence=1");
+}
+
     [[nodiscard]] bool testReadsCurrentV2Records() {
     const std::filesystem::path path = makeTempWalPath("v2");
     removeIfExists(path);
@@ -307,6 +365,24 @@ int main() {
     if (!runTest("testRejectsChecksumMismatchWithDiagnostic", testRejectsChecksumMismatchWithDiagnostic)) {
         return 1;
     }
+
+    if (!runTest(
+        "testRejectsDuplicateSequenceWithDiagnostic",
+        testRejectsDuplicateSequenceWithDiagnostic)) {
+        return 1;
+        }
+
+    if (!runTest(
+            "testRejectsSequenceGapWithDiagnostic",
+            testRejectsSequenceGapWithDiagnostic)) {
+        return 1;
+            }
+
+    if (!runTest(
+            "testRejectsOutOfOrderSequenceWithDiagnostic",
+            testRejectsOutOfOrderSequenceWithDiagnostic)) {
+        return 1;
+            }
 
     return 0;
 }

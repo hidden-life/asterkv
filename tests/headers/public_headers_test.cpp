@@ -25,8 +25,10 @@
 #include <asterkv/wal/wal_backed_storage.h>
 #include <asterkv/wal/wal_checksum.h>
 #include <asterkv/wal/wal_recovery_diagnostic.h>
+#include <asterkv/wal/wal_sequence_validator.h>
 
 #include <string>
+#include <vector>
 
 int main() {
     auto result = AsterKV::Core::Result<std::string>::success("value");
@@ -257,6 +259,24 @@ int main() {
     };
 
     if (publicWalReader.path().empty()) {
+        return 1;
+    }
+
+    const AsterKV::Wal::WalSequenceValidationOptions
+    publicSequenceValidationOptions{};
+
+    if (publicSequenceValidationOptions.expectedFirstSequenceNumber != 1) {
+        return 1;
+    }
+
+    const std::vector<AsterKV::Wal::WalRecord> publicSequenceRecords{
+        AsterKV::Wal::makeSetRecord(1, "username", "alex"),
+    };
+
+    const AsterKV::Core::Status publicSequenceStatus =
+        AsterKV::Wal::validateWalSequenceOrder(publicSequenceRecords);
+
+    if (!publicSequenceStatus.isOk()) {
         return 1;
     }
 

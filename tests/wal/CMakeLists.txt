@@ -125,3 +125,19 @@ add_test(
         NAME asterkv_wal_recovery_diagnostics_tests
         COMMAND asterkv_wal_recovery_diagnostics_tests
 )
+
+add_executable(asterkv_wal_sequence_validator_tests
+        wal_sequence_validator_test.cpp
+)
+
+target_link_libraries(asterkv_wal_sequence_validator_tests
+        PRIVATE
+        AsterKV::Wal
+)
+
+asterkvApplyCompilerOptions(asterkv_wal_sequence_validator_tests)
+
+add_test(
+        NAME asterkv_wal_sequence_validator_tests
+        COMMAND asterkv_wal_sequence_validator_tests
+)
