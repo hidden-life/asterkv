@@ -1,8 +1,8 @@
 #include <asterkv/wal/wal_file_reader.h>
+#include <asterkv/wal/wal_record_codec.h>
+#include <asterkv/wal/wal_sequence_validator.h>
 
 #include <fstream>
-
-#include "asterkv/wal/wal_record_codec.h"
 
 namespace AsterKV::Wal {
     namespace {
@@ -130,6 +130,11 @@ namespace AsterKV::Wal {
                     "failed to read WAL file"
                 )
             );
+        }
+
+        const Core::Status sequenceStatus = validateWalSequenceOrder(records, path);
+        if (!sequenceStatus.isOk()) {
+            return Core::Result<std::vector<WalRecord>>::failure(sequenceStatus);
         }
 
         return Core::Result<std::vector<WalRecord>>::success(std::move(records));

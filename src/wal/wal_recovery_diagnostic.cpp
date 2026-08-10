@@ -33,6 +33,9 @@ namespace AsterKV::Wal {
                 case WalRecoveryFailureKind::InvalidPath:
                 case WalRecoveryFailureKind::RecordParseFailed:
                 case WalRecoveryFailureKind::RecordReplayFailed:
+                case WalRecoveryFailureKind::DuplicateSequence:
+                case WalRecoveryFailureKind::SequenceGap:
+                case WalRecoveryFailureKind::SequenceOutOfOrder:
                     return false;
             }
 
@@ -73,6 +76,12 @@ namespace AsterKV::Wal {
                 return "record_parse_failed";
             case WalRecoveryFailureKind::RecordReplayFailed:
                 return "record_replay_failed";
+            case WalRecoveryFailureKind::DuplicateSequence:
+                return "duplicate_sequence";
+            case WalRecoveryFailureKind::SequenceGap:
+                return "sequence_gap";
+            case WalRecoveryFailureKind::SequenceOutOfOrder:
+                return "sequence_out_of_order";
         }
 
         return "unknown";

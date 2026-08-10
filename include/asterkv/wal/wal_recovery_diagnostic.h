@@ -25,6 +25,9 @@ namespace AsterKV::Wal {
         EmptyRecordLine,
         RecordParseFailed,
         RecordReplayFailed,
+        DuplicateSequence,
+        SequenceGap,
+        SequenceOutOfOrder,
     };
 
     [[nodiscard]] std::string_view walRecoveryFailureKindToString(WalRecoveryFailureKind kind) noexcept;

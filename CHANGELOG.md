@@ -30,6 +30,13 @@ versions and annotated git tags in the `vMAJOR.MINOR.PATCH` format.
 - Added formatted WAL recovery diagnostic status messages.
 - Added WAL recovery diagnostic tests.
 - Added WAL recovery diagnostics architecture documentation and ADR.
+- Added WAL sequence validation foundation.
+- Added detection for duplicate WAL sequence numbers.
+- Added detection for WAL sequence gaps.
+- Added detection for out-of-order WAL sequence numbers.
+- Added replay safety check before applying WAL records.
+- Added WAL sequence validation tests.
+- Added WAL sequence validation architecture documentation and ADR.
 
 ### Changed
 - Changed `WalFileWriter` to keep an append stream open across multiple record appends.
@@ -39,6 +46,8 @@ versions and annotated git tags in the `vMAJOR.MINOR.PATCH` format.
 - Changed WAL writer serialization output from `AKVWAL1` to `AKVWAL2`.
 - Improved WAL file reader error messages with path, line number, failure kind, and raw line diagnostics.
 - Improved WAL replay error messages with sequence-number diagnostics.
+- Changed WAL file reading to validate record sequence order before returning records.
+- Changed WAL replay to validate sequence order before mutating the replay target.
 
 ## [0.3.0] - 2026-08-04
 ### Added

@@ -1,5 +1,6 @@
 #include <asterkv/wal/wal_replay.h>
 #include <asterkv/wal/wal_file_reader.h>
+#include <asterkv/wal/wal_sequence_validator.h>
 
 namespace AsterKV::Wal {
     namespace {
@@ -34,6 +35,11 @@ namespace AsterKV::Wal {
     }
 
     Core::Status replayRecords(const std::vector<WalRecord> &records, WalReplayTarget &target) {
+        const Core::Status sequenceStatus = validateWalSequenceOrder(records);
+        if (!sequenceStatus.isOk()) {
+            return sequenceStatus;
+        }
+
         for (const WalRecord &record : records) {
             const Core::Status status = replayRecord(record, target);
             if (!status.isOk()) {

@@ -40,6 +40,8 @@ Implemented foundations:
 - Backward-compatible reading of `AKVWAL1`.
 - WAL recovery diagnostics foundation.
 - Explicit fail-fast WAL recovery policy.
+- WAL sequence validation foundation.
+- Replay safety check before applying recovered WAL records.
 
 Not implemented yet:
 - checksum validation;
@@ -50,6 +52,11 @@ Not implemented yet:
 - production durability guarantees.
 - recovery policy;
 - corruption diagnostics report;
+- snapshots;
+- compaction;
+- production durability guarantees.
+- partial recovery policy;
+- corruption repair mode;
 - snapshots;
 - compaction;
 - production durability guarantees.

@@ -40,9 +40,19 @@ message
 raw line
 ```
 
+## Sequence diagnostics
+
+WAL sequence validation reports diagnostics when records are duplicated, skipped, or out of order.
+
+Examples:
+
+```text
+WAL recovery failed: kind=sequence_gap path=/tmp/asterkv.wal line=2 sequence=3: WAL sequence gap
+
 ## Example
 ```text
 WAL recovery failed: kind=record_parse_failed path=/tmp/asterkv.wal line=1 raw="AKVWAL2 ..." WAL record checksum mismatch
+WAL recovery failed: kind=duplicate_sequence line=2 sequence=1: duplicate WAL sequence number
 ```
 
 ## Current behavior

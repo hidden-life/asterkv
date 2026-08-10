@@ -128,7 +128,7 @@ void removeIfExists(const std::filesystem::path& path) {
     FailingReplayTarget target;
 
     const std::vector<AsterKV::Wal::WalRecord> records{
-        AsterKV::Wal::makeSetRecord(7, "username", "alex"),
+        AsterKV::Wal::makeSetRecord(1, "username", "alex"),
     };
 
     const AsterKV::Core::Status status =
@@ -136,8 +136,57 @@ void removeIfExists(const std::filesystem::path& path) {
 
     return !status.isOk() &&
            contains(status.message(), "kind=record_replay_failed") &&
-           contains(status.message(), "sequence=7") &&
+           contains(status.message(), "sequence=1") &&
            contains(status.message(), "fake set failure");
+}
+
+    [[nodiscard]] bool testReplayRecordsRejectsSequenceGapBeforeMutatingTarget() {
+    FakeReplayTarget target;
+
+    const std::vector<AsterKV::Wal::WalRecord> records{
+        AsterKV::Wal::makeSetRecord(1, "username", "alex"),
+        AsterKV::Wal::makeSetRecord(3, "role", "admin"),
+    };
+
+    const AsterKV::Core::Status status =
+        AsterKV::Wal::replayRecords(records, target);
+
+    return !status.isOk() &&
+           contains(status.message(), "kind=sequence_gap") &&
+           target.events.empty();
+}
+
+    [[nodiscard]] bool testReplayRecordsRejectsDuplicateSequenceBeforeMutatingTarget() {
+    FakeReplayTarget target;
+
+    const std::vector<AsterKV::Wal::WalRecord> records{
+        AsterKV::Wal::makeSetRecord(1, "username", "alex"),
+        AsterKV::Wal::makeSetRecord(1, "role", "admin"),
+    };
+
+    const AsterKV::Core::Status status =
+        AsterKV::Wal::replayRecords(records, target);
+
+    return !status.isOk() &&
+           contains(status.message(), "kind=duplicate_sequence") &&
+           target.events.empty();
+}
+
+    [[nodiscard]] bool testReplayRecordsRejectsOutOfOrderSequenceBeforeMutatingTarget() {
+    FakeReplayTarget target;
+
+    const std::vector<AsterKV::Wal::WalRecord> records{
+        AsterKV::Wal::makeSetRecord(1, "username", "alex"),
+        AsterKV::Wal::makeSetRecord(2, "role", "admin"),
+        AsterKV::Wal::makeDelRecord(1, "username"),
+    };
+
+    const AsterKV::Core::Status status =
+        AsterKV::Wal::replayRecords(records, target);
+
+    return !status.isOk() &&
+           contains(status.message(), "kind=sequence_out_of_order") &&
+           target.events.empty();
 }
 
 [[nodiscard]] bool testReplaysWalFile() {
@@ -204,6 +253,24 @@ int main() {
     if (!runTest("testReplaysWalFile", testReplaysWalFile)) {
         return 1;
     }
+
+    if (!runTest(
+        "testReplayRecordsRejectsSequenceGapBeforeMutatingTarget",
+        testReplayRecordsRejectsSequenceGapBeforeMutatingTarget)) {
+        return 1;
+        }
+
+    if (!runTest(
+            "testReplayRecordsRejectsDuplicateSequenceBeforeMutatingTarget",
+            testReplayRecordsRejectsDuplicateSequenceBeforeMutatingTarget)) {
+        return 1;
+            }
+
+    if (!runTest(
+            "testReplayRecordsRejectsOutOfOrderSequenceBeforeMutatingTarget",
+            testReplayRecordsRejectsOutOfOrderSequenceBeforeMutatingTarget)) {
+        return 1;
+            }
 
     return 0;
 }
