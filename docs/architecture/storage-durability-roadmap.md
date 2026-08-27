@@ -42,6 +42,9 @@ Implemented foundations:
 - Explicit fail-fast WAL recovery policy.
 - WAL sequence validation foundation.
 - Replay safety check before applying recovered WAL records.
+- Snapshot format foundation.
+- `AKVSNAP1` snapshot record format.
+- Snapshot header and entry serialization.
 
 Not implemented yet:
 - checksum validation;

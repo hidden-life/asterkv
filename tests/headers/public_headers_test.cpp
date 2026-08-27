@@ -26,6 +26,8 @@
 #include <asterkv/wal/wal_checksum.h>
 #include <asterkv/wal/wal_recovery_diagnostic.h>
 #include <asterkv/wal/wal_sequence_validator.h>
+#include <asterkv/snapshot/snapshot_record.h>
+#include <asterkv/snapshot/snapshot_record_codec.h>
 
 #include <string>
 #include <vector>
@@ -302,6 +304,39 @@ int main() {
     if (publicWalBackedStorage.filePath().empty()) {
         return 1;
     }
+
+    const AsterKV::Snapshot::SnapshotRecord publicSnapshotHeader =
+    AsterKV::Snapshot::makeSnapshotHeaderRecord(3, 2);
+
+    if (!AsterKV::Snapshot::validateRecord(publicSnapshotHeader).isOk()) {
+        return 1;
+    }
+
+    const AsterKV::Snapshot::SnapshotRecord publicSnapshotEntry =
+        AsterKV::Snapshot::makeSnapshotEntryRecord("username", "alex");
+
+    if (!AsterKV::Snapshot::validateRecord(publicSnapshotEntry).isOk()) {
+        return 1;
+    }
+
+    const auto publicSerializedSnapshotEntry =
+        AsterKV::Snapshot::serialize(publicSnapshotEntry);
+
+    if (publicSerializedSnapshotEntry.isError()) {
+        return 1;
+    }
+
+    const auto publicDeserializedSnapshotEntry =
+        AsterKV::Snapshot::deserialize(publicSerializedSnapshotEntry.value());
+
+    if (publicDeserializedSnapshotEntry.isError()) {
+        return 1;
+    }
+
+    if (publicDeserializedSnapshotEntry.value().key != "username" ||
+        publicDeserializedSnapshotEntry.value().value != "alex") {
+        return 1;
+        }
 
     AsterKV::Network::TcpLineClientOptions clientOptions {};
     if (clientOptions.ioTimeoutSeconds != AsterKV::Network::defaultTcpClientIOTimeoutSeconds) {
