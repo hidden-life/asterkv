@@ -33,6 +33,7 @@ src/config      Server configuration file parsing and loading.
 src/logging     Project logging facade backend by spdlog.
 src/client      Client-side helpers, including protocol response parsing and rendering.
 src/wal         Write-ahead log foundations, including record model, serialization, file writer, file reader, replay, and WAL-backed storage.
+src/snapshot    Snapshot record model and serialization foundation.
 ```
 
 The core library currently contains:
@@ -96,6 +97,7 @@ tests/config            Configuration parser tests.
 tests/logging           Logging facade tests.
 tests/client            Client module tests.
 tests/wal               WAL module tests.
+tests/snapshot          Snapshot module tests.
 ```
 
 ## Planned future modules

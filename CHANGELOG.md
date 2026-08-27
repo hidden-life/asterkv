@@ -37,6 +37,14 @@ versions and annotated git tags in the `vMAJOR.MINOR.PATCH` format.
 - Added replay safety check before applying WAL records.
 - Added WAL sequence validation tests.
 - Added WAL sequence validation architecture documentation and ADR.
+- Added `AsterKV::Snapshot` module.
+- Added snapshot record model foundation.
+- Added `AKVSNAP1` snapshot record format.
+- Added snapshot header record serialization.
+- Added snapshot entry record serialization.
+- Added CRC32 checksum validation for snapshot records.
+- Added snapshot format tests.
+- Added snapshot format architecture documentation and ADR.
 
 ### Changed
 - Changed `WalFileWriter` to keep an append stream open across multiple record appends.

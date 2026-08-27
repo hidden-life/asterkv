@@ -10,6 +10,7 @@ target_link_libraries(asterkv_public_headers_test
         AsterKV::Protocol
         AsterKV::Storage
         AsterKV::Wal
+        AsterKV::Snapshot
         AsterKV::Execution
         AsterKV::Pipeline
         AsterKV::Client
